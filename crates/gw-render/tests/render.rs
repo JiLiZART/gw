@@ -268,6 +268,9 @@ fn status_groups_by_directory() {
 1 .M N... 100644 100644 100644 0 0 apps/gw/src/a.rs\0\
 1 .M N... 100644 100644 100644 0 0 apps/gw/src/long_name.rs\0\
 1 .M N... 100644 100644 100644 0 0 crates/x.rs\0\
+1 .M N... 100644 100644 100644 0 0 apps/gw/tests/t.rs\0\
+1 .M N... 100644 100644 100644 0 0 apps/gw/src/ui/deep.rs\0\
+1 .M N... 100644 100644 100644 0 0 apps-x/y.rs\0\
 2 R. N... 100644 100644 100644 0 0 R100 src/new.rs\0src/old.rs\0\
 2 R. N... 100644 100644 100644 0 0 R100 b/moved.rs\0a/moved.rs\0\
 ? docs/img/\0",
@@ -280,11 +283,18 @@ Staged (2)
   R a/moved.rs -> b/moved.rs
   src/
     R old.rs -> new.rs
-Changed (4)
-  M top.rs  +1 -0
-  apps/gw/src/
-    M a.rs  +12 -3
-    M long_name.rs
+Changed (7)
+  M top.rs    +1 -0
+  apps/gw/
+    src/
+      M a.rs  +12 -3
+      M long_name.rs
+      ui/
+        M deep.rs
+    tests/
+      M t.rs
+  apps-x/
+    M y.rs
   crates/
     M x.rs
 Untracked (1)

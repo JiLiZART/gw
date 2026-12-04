@@ -2,6 +2,7 @@
 
 use crate::style::{BRANCH, BRANCH_BOLD, DIM, GREEN, RED, UPSTREAM, YELLOW, paint, sanitize};
 use gw_parse::{Entry, Numstat, Status, SubmoduleState};
+use std::collections::HashSet;
 use unicode_width::UnicodeWidthStr;
 
 /// Rewrites a repo-root relative path to be relative to `prefix` (from `git rev-parse --show-prefix`).
@@ -200,8 +201,8 @@ pub fn render_status(st: &Status, prefix: &str, stats: &LineStats, color: bool) 
                     (g.code(e), dir, path, n, detail)
                 })
                 .collect();
-            // Stable: files keep git's order within a directory; top-level files come first.
-            lines.sort_by(|a, b| a.1.cmp(&b.1));
+            // Stable: files keep git's order within a directory; a directory's files come before its subdirectories.
+            lines.sort_by(|a, b| a.1.split('/').cmp(b.1.split('/')));
             (g.title(), g.sgr(), lines)
         })
         .collect();
@@ -212,22 +213,40 @@ pub fn render_status(st: &Status, prefix: &str, stats: &LineStats, color: bool) 
     }
     for (title, sgr, files) in groups.iter().filter(|g| !g.2.is_empty()) {
         out += &format!("{}\n", paint(&format!("{title} ({})", files.len()), sgr, color));
-        // Files under a directory header are indented two more columns; stats align across both.
-        let indent = |dir: &str| if dir.is_empty() { 0 } else { 2 };
-        let width = files.iter().filter(|f| f.3.is_some() || !f.4.is_empty()).map(|f| indent(&f.1) + f.2.width()).max().unwrap_or(0);
-        let mut cur: Option<&str> = None;
-        for (code, dir, path, n, detail) in files {
-            if !dir.is_empty() && cur != Some(dir) {
-                out += &format!("  {}\n", paint(&format!("{dir}/"), DIM, color));
+        // Directory tree: a header for every directory holding files and every point where two paths
+        // branch; a chain of single-child directories stays on one line.
+        let dirs: Vec<Vec<&str>> = files.iter().map(|f| f.1.split('/').filter(|c| !c.is_empty()).collect()).collect();
+        let lcp = |a: &[&str], b: &[&str]| a.iter().zip(b).take_while(|(x, y)| x == y).count();
+        let nodes: HashSet<&[&str]> = dirs.iter().map(|d| &d[..]).chain(dirs.windows(2).map(|w| &w[0][..lcp(&w[0], &w[1])])).collect();
+        // (indent, text, file): open headers are tracked by their component count.
+        let mut rows: Vec<(usize, String, Option<&Line>)> = Vec::new();
+        let mut open: Vec<usize> = Vec::new();
+        for (i, (f, d)) in files.iter().zip(&dirs).enumerate() {
+            let keep = if i > 0 { lcp(&dirs[i - 1], d) } else { 0 };
+            open.retain(|&n| n <= keep);
+            for n in 1..=d.len() {
+                let last = open.last().copied().unwrap_or(0);
+                if n > last && nodes.contains(&d[..n]) {
+                    rows.push((2 * open.len(), format!("{}/", d[last..n].join("/")), None));
+                    open.push(n);
+                }
             }
-            cur = Some(dir);
-            let pad = " ".repeat(indent(dir));
+            rows.push((2 * open.len(), f.2.clone(), Some(f)));
+        }
+        // Stats align in one column across every depth.
+        let width = rows.iter().filter(|r| r.2.is_some_and(|f| f.3.is_some() || !f.4.is_empty())).map(|r| r.0 + r.1.width()).max().unwrap_or(0);
+        for (indent, text, file) in &rows {
+            let pad = " ".repeat(*indent);
+            let Some((code, _, _, n, detail)) = file else {
+                out += &format!("  {pad}{}\n", paint(text, DIM, color));
+                continue;
+            };
             let code = paint(&code.to_string(), sgr, color);
             let tail = if detail.is_empty() { stat(*n, color) } else { detail.clone() };
             if tail.is_empty() {
-                out += &format!("  {pad}{code} {path}\n");
+                out += &format!("  {pad}{code} {text}\n");
             } else {
-                out += &format!("  {pad}{code} {path}{}  {tail}\n", " ".repeat(width.saturating_sub(indent(dir) + path.width())));
+                out += &format!("  {pad}{code} {text}{}  {tail}\n", " ".repeat(width.saturating_sub(indent + text.width())));
             }
         }
     }
