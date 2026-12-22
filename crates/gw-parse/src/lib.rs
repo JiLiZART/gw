@@ -1,6 +1,7 @@
 //! Pure parsers for git's output. No IO, no terminal.
 
 mod log;
+pub mod patch;
 mod pull;
 mod refs;
 mod status;

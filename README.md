@@ -63,6 +63,14 @@ The progress is one animated line: a spinner, the stage name, then a bar with `c
 
 ![gw status -i revert confirmation: Revert src/cart.ts? This can't be undone.](docs/screenshots/status-interactive-revert.svg)
 
+### `gw diff -i` browses unstaged changes
+
+Run `gw diff -i` or `gw diff --interactive` for a read-only view of the changes between the index and your working tree. The left pane shows an expandable file tree. The right pane previews the selected patch with line numbers, green additions and red deletions. Staged-only changes and untracked files stay out of this view.
+
+Press `/`, type part of a filename and press `Enter` to keep the matches. Press `s` to compare the index and working tree side by side, or `u` to return to the combined patch. The viewer keeps your place in the current hunk. Narrow terminals show one pane at a time and temporarily use the combined layout when two columns won't fit.
+
+The viewer opens only with the flag alone and both input and output attached to terminals. All other invocations pass through unchanged, including `gw diff --cached`, `gw diff -- src/` and redirected `gw diff -i`. Git handles any unsupported flags in those cases.
+
 ### `gw add`: tick the files to stage
 
 ![gw add: one checkbox row per changed file on the left, the selected file's diff on the right](docs/screenshots/add-interactive.svg)
@@ -126,7 +134,7 @@ With arguments, `gw switch` and `gw checkout` run git's own command and color wh
 - **Same arguments, same exit code.** `gw` passes your arguments to git untouched and exits with git's code (`128 + signal` if git was killed, 127 if git is missing).
 - **Pipes and scripts get plain git.** When stdout is not a terminal (pipes, CI, `$(...)`), `gw` behaves exactly like `git`.
 - **Machine formats pass through.** `gw status -s` / `--porcelain` / `-z`, `gw log --oneline` / `--format` / `-p` / `--graph`, `gw commit --dry-run`, `gw merge --edit` / `--continue` / `--abort`, `gw branch <anything>` except `-i`, `gw switch` / `gw checkout` with `-p` / `--patch` or `-h` / `--help`, `gw add <anything>`, and every `gw stash` form except `list` and `-i` run plain git.
-- **Anything else is plain git.** `gw diff`, `gw rebase`, `gw show`, … just run git.
+- **Anything else is plain git.** `gw diff --stat`, `gw rebase`, `gw show`, … just run git.
 - **Untrusted text is inert.** Control characters in file names, branch names, and server messages are shown as `\xNN`, so a hostile remote or file name can't inject terminal escape sequences.
 - **Any locale.** `gw push`, `pull`, `fetch`, `clone`, `merge`, `switch` and `checkout` run git with `LC_ALL=C` so their output can be parsed; git's own messages there are in English. Every other command keeps your language.
 - **`NO_COLOR` is respected.** Colors turn off, the layout stays the same, the bar uses `#` and `.`, and links stay clickable.
@@ -163,6 +171,7 @@ gw clone [git clone args...]
 gw merge [git merge args...]
 gw status [pathspec...]
 gw status -i [pathspec...]
+gw diff -i
 gw add
 gw log [revisions] [-- paths]
 gw branch
@@ -211,6 +220,20 @@ Alias names can't shadow built-in commands: git ignores an alias named `push`, `
 | `c` | Commit with git's editor |
 | `Ctrl-R` | Reload |
 | `q`, `Esc` | Quit |
+
+### `gw diff -i` keys
+
+| Keys | Action |
+|---|---|
+| `j` / `k`, `↓` / `↑` | Select a tree entry or scroll the preview |
+| `←` / `→` | Collapse or expand a directory, move to parent or child, or scroll the patch horizontally |
+| `/`, `Ctrl-F` | Fuzzy-search filenames, including those in collapsed folders |
+| `↑` / `↓`, `Enter`, `Esc` | Choose a match, keep the filter, or clear it and reveal the selection |
+| `Tab` | Switch between the tree and the patch |
+| `s` / `u` | Side by side / Combined (unified, the default) |
+| `PgUp` / `PgDn`, `g` / `G` | Scroll by page or jump to the beginning or end of the patch |
+| `Ctrl-R` | Refresh the tree and preview |
+| `q` | Quit outside search input |
 
 ### `gw add` keys
 

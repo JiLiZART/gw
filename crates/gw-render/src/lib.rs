@@ -3,6 +3,7 @@
 pub mod bar;
 pub mod branch;
 pub mod browser;
+pub mod diff;
 pub mod refs;
 pub mod remote_box;
 pub mod stage;

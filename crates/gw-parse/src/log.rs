@@ -139,19 +139,18 @@ pub fn parse_shortlog(text: &str) -> Vec<(u32, String)> {
 
 /// `git diff/show --name-status -z`: `(code, path, orig)`; renames/copies carry the source path.
 pub fn parse_name_status_z(bytes: &[u8]) -> Vec<(char, String, Option<String>)> {
-    let text = String::from_utf8_lossy(bytes);
-    let mut it = text.split('\0').filter(|s| !s.is_empty());
-    let mut out = Vec::new();
-    while let Some(status) = it.next() {
-        let code = status.chars().next().unwrap_or('M');
-        if matches!(code, 'R' | 'C') {
-            let (Some(from), Some(to)) = (it.next(), it.next()) else { break };
-            out.push((code, to.to_string(), Some(from.to_string())));
-        } else if let Some(p) = it.next() {
-            out.push((code, p.to_string(), None));
-        }
-    }
-    out
+    let display = |p: &[u8]| String::from_utf8_lossy(p).into_owned();
+    name_status(bytes).map(|(code, path, orig)| (code, display(path), orig.map(display))).collect()
+}
+
+/// Keep path bytes intact for callers that pass these names back to Git.
+pub(crate) fn name_status(bytes: &[u8]) -> impl Iterator<Item = (char, &[u8], Option<&[u8]>)> {
+    let mut fields = bytes.split(|&b| b == 0).filter(|s| !s.is_empty());
+    std::iter::from_fn(move || {
+        let code = fields.next()?[0] as char;
+        let orig = if matches!(code, 'R' | 'C') { Some(fields.next()?) } else { None };
+        Some((code, fields.next()?, orig))
+    })
 }
 
 #[cfg(test)]

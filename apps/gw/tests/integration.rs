@@ -426,6 +426,69 @@ fn gw_keys(dir: &Path, args: &[&str], keys: &[&str]) -> (i32, String) {
     (out.status.code().unwrap_or(-1), String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
+#[test]
+fn interactive_diff_reads_only_on_selection_or_reload() {
+    use std::{fs, os::unix::fs::PermissionsExt};
+    let tmp = TempDir(std::env::temp_dir().join(format!("gw-it-diff-{}", std::process::id())));
+    let w = &tmp.0;
+    fs::create_dir(w).unwrap();
+    git(w, &["init", "-q"]);
+    for name in ["a.rs", "b.rs"] {
+        fs::write(w.join(name), "base\n").unwrap();
+    }
+    git(w, &["add", "."]);
+    for name in ["a.rs", "b.rs"] {
+        fs::write(w.join(name), format!("changed {name}\n")).unwrap();
+    }
+    let wrapper = w.join("count-git");
+    fs::write(
+        &wrapper,
+        r#"#!/bin/sh
+case " $* " in
+    *" --patch "*)
+        echo "$*" >> calls
+        case "$*" in *b.rs) echo "patch-unavailable" >&2; exit 1;; esac ;;
+esac
+exec git "$@"
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755)).unwrap();
+    let (code, out) = gw_keys(w, &["--git", "./count-git", "diff", "-i"], &["s\tjku\t", "j", "\x12q"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("Files") && out.contains("patch-unavailable"), "{out}");
+    let calls = fs::read_to_string(w.join("calls")).unwrap();
+    assert_eq!(calls.lines().filter_map(|line| line.split_whitespace().last()).collect::<Vec<_>>(), ["a.rs", "b.rs", "b.rs"]);
+    let (code, out) = gw_keys(w, &["diff", "--interactive"], &["/b\rsq"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("Files") && out.contains("Matches"), "{out}");
+}
+
+#[test]
+fn diff_dispatch_and_errors() {
+    use std::{fs, os::unix::fs::PermissionsExt};
+    let tmp = TempDir(std::env::temp_dir().join(format!("gw-it-diff-dispatch-{}", std::process::id())));
+    let w = &tmp.0;
+    fs::create_dir(w).unwrap();
+    let (code, out) = gw(w, &["diff", "-i"], true);
+    let git_error = git_env(Command::new("git").current_dir(w).args(["rev-parse", "--show-toplevel"])).output().unwrap();
+    assert_eq!(Some(code), git_error.status.code());
+    assert!(out.contains(String::from_utf8_lossy(&git_error.stderr).trim()), "{out}");
+    let wrapper = w.join("echo-git");
+    fs::write(&wrapper, "#!/bin/sh\nprintf '%s\\n' \"$@\" > args\necho \"$*\"\nexit 23\n").unwrap();
+    fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755)).unwrap();
+    for args in [&["diff"][..], &["diff", "--stat"], &["diff", "--", "-i"], &["diff", "-i", "--cached"]] {
+        let (code, out) = gw_env(w, args, true, &[("GW_GIT", "./echo-git")]);
+        assert_eq!(code, 23, "{out}");
+        assert_eq!(fs::read_to_string(w.join("args")).unwrap(), format!("{}\n", args.join("\n")));
+    }
+    for flag in ["-i", "--interactive"] {
+        let out = Command::new(GW).current_dir(w).env("GW_GIT", &wrapper).args(["diff", flag]).output().unwrap();
+        assert_eq!(out.status.code(), Some(23));
+        assert_eq!(String::from_utf8_lossy(&out.stdout), format!("diff {flag}\n"));
+    }
+}
+
 fn current_branch(dir: &Path) -> String {
     let o = git_env(Command::new("git").args(["branch", "--show-current"]).current_dir(dir)).output().unwrap();
     String::from_utf8_lossy(&o.stdout).trim().to_string()

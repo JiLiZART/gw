@@ -25,13 +25,14 @@ use gw_render::{
 use ratatui::{Terminal, TerminalOptions, Viewport, backend::CrosstermBackend, layout::Position};
 
 mod branch_ui;
+mod diff_ui;
 mod log;
 mod stage;
 mod stash_ui;
 mod term;
 mod views;
 
-const FORMATTED: [&str; 13] = ["push", "pull", "fetch", "clone", "merge", "status", "log", "branch", "commit", "stash", "add", "switch", "checkout"];
+const FORMATTED: [&str; 14] = ["push", "pull", "fetch", "clone", "merge", "status", "diff", "log", "branch", "commit", "stash", "add", "switch", "checkout"];
 const TICK: Duration = Duration::from_millis(80);
 /// Redraw interval while easing the bar.
 const FRAME: Duration = Duration::from_millis(30);
@@ -58,7 +59,7 @@ fn main() {
         let _ = GIT.set(b);
     }
     let Some(cmd) = args.first().map(|a| a.to_string_lossy().into_owned()) else {
-        eprintln!("usage: gw [--git <path>] <push|pull|fetch|clone|merge|status|log|branch|commit|stash list|add|switch|checkout> [git args...]\nAny other subcommand runs plain git. $GW_GIT also sets the git binary.");
+        eprintln!("usage: gw [--git <path>] <push|pull|fetch|clone|merge|status|diff -i|log|branch|commit|stash list|add|switch|checkout> [git args...]\nAny other subcommand runs plain git. $GW_GIT also sets the git binary.");
         exit(1);
     };
     let code = if !FORMATTED.contains(&cmd.as_str()) || !io::stdout().is_terminal() {
@@ -68,6 +69,8 @@ fn main() {
     } else {
         match cmd.as_str() {
             "status" => status(&args[1..]),
+            "diff" if args.len() == 2 && is_interactive(&args[1]) && io::stdin().is_terminal() => diff_ui::run(),
+            "diff" => passthrough(&args),
             "log" => log::run(&args[1..]),
             "branch" => views::branch(&args[1..]),
             "commit" => views::commit(&args[1..]),
